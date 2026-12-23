@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-from .config import DEFAULTS, load_config
+from .config import DEFAULTS, load_config, maintenance_branches
 
 from .events import GateError
 from .deletion import check_deletion
@@ -163,7 +163,8 @@ def push_release_tag(cwd, git, local_oid, remote_ref, remote_oid, arguments):
     number = r'(?:0|[1-9][0-9]*)'
     prerelease = rf'(?:{number}|[0-9A-Za-z-]*[A-Za-z-][0-9A-Za-z-]*)'
     name = r'(?:[a-z0-9]+(?:-[a-z0-9]+)*-)?'
-    if not re.fullmatch(rf'{name}v{number}\.{number}\.{number}(?:-{prerelease}(?:\.{prerelease})*)?', remote_ref.removeprefix('refs/tags/')):
+    tag_name = remote_ref.removeprefix('refs/tags/')
+    if not re.fullmatch(rf'{name}v{number}\.{number}\.{number}(?:-{prerelease}(?:\.{prerelease})*)?', tag_name):
         raise ValueError('Release tag names must use SemVer [NAME-]vMAJOR.MINOR.PATCH[-PRERELEASE], without build metadata. NAME is lowercase kebab-case.')
     try:
         annotated = git(cwd, '--no-replace-objects', 'cat-file', '-t', local_oid).strip() == b'tag'
@@ -183,34 +184,60 @@ def push_release_tag(cwd, git, local_oid, remote_ref, remote_oid, arguments):
         raise ValueError('Cannot resolve the pre-push URL. Release tag ancestry cannot be proven.') from error
     if resolved_url != arguments[1]:
         raise ValueError('URL rewriting is active for the push target. Release tag ancestry cannot be proven.')
+    stable_tag = re.fullmatch(rf'v({number})\.({number})\.{number}', tag_name)
+    maintenance = f'release/{stable_tag[1]}.{stable_tag[2]}' if stable_tag else None
+    trusted = maintenance_branches(load_config()['push'], resolved_url)
     for branch in ['main', 'master']:
-        ref = f'refs/heads/{branch}'
-        try:
-            advertised = [line.split() for line in git(cwd, 'ls-remote', '--', arguments[1], ref).decode().splitlines()]
-        except subprocess.CalledProcessError as error:
-            raise ValueError('Cannot read the remote default branch. Make sure that remote access works, then retry.') from error
-        if any(len(row) != 2 or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', row[0]) or not row[1].startswith('refs/') for row in advertised):
-            raise ValueError('The remote default branch returned an invalid tip. Release tag push is blocked.')
-        tips = [oid for oid, name in advertised if name == ref]
-        if len(tips) > 1:
-            raise ValueError(f'The remote returned duplicate tips for {ref}. Release tag push is blocked.')
-        if not tips:
+        tip = release_branch_tip(cwd, git, resolved_url, branch)
+        if tip is None:
             continue
-        tip = tips[0]
-        try:
-            present = git(cwd, '--no-replace-objects', 'cat-file', '-t', tip).strip() == b'commit'
-        except subprocess.CalledProcessError:
-            present = False
-        if not present:
-            raise ValueError(f'The remote {branch} tip is not a local commit. Fetch the remote before pushing release tags.')
-        try:
-            git(cwd, '--no-replace-objects', 'merge-base', '--is-ancestor', commit, tip)
-        except subprocess.CalledProcessError as error:
-            if error.returncode == 1:
-                raise ValueError(f'The release tag commit must be an ancestor of the current remote {branch} tip.') from error
-            raise ValueError('Cannot prove release tag ancestry. Fetch the remote and retry.') from error
-        return
+        if release_ancestor(cwd, commit, tip):
+            return
+        if maintenance in trusted:
+            tip = release_branch_tip(cwd, git, resolved_url, maintenance)
+            if tip is not None and release_ancestor(cwd, commit, tip):
+                return
+            raise ValueError(f'The release tag commit must be an ancestor of the current remote {maintenance} tip.')
+        raise ValueError(f'The release tag commit must be an ancestor of the current remote {branch} tip.')
     raise ValueError('The remote has no main or master branch. Release tag push is blocked.')
+
+
+def release_branch_tip(cwd, git, url, branch):
+    ref = f'refs/heads/{branch}'
+    try:
+        advertised = [line.split() for line in git(cwd, 'ls-remote', '--', url, ref).decode().splitlines()]
+    except subprocess.CalledProcessError as error:
+        raise ValueError('Cannot read the remote release branch. Make sure that remote access works, then retry.') from error
+    if any(len(row) != 2 or not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', row[0]) or not row[1].startswith('refs/') for row in advertised):
+        raise ValueError('The remote release branch returned an invalid tip. Release tag push is blocked.')
+    tips = [oid for oid, name in advertised if name == ref]
+    if len(tips) > 1:
+        raise ValueError(f'The remote returned duplicate tips for {ref}. Release tag push is blocked.')
+    if not tips:
+        return None
+    tip = tips[0]
+    try:
+        present = git(cwd, '--no-replace-objects', 'cat-file', '-t', tip).strip() == b'commit'
+    except subprocess.CalledProcessError:
+        present = False
+    if not present:
+        raise ValueError(f'The remote {branch} tip is not a local commit. Fetch the remote before pushing release tags.')
+    return tip
+
+
+def release_ancestor(cwd, commit, tip):
+    try:
+        subprocess.run(
+            ['git', '-C', str(cwd), '--no-replace-objects', 'merge-base', '--is-ancestor', commit, tip],
+            env={**os.environ, 'GIT_GRAFT_FILE': os.devnull},
+            check=True,
+            capture_output=True,
+        )
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 1:
+            return False
+        raise ValueError('Cannot prove release tag ancestry. Fetch the remote and retry.') from error
+    return True
 
 
 def contains(cwd, ancestor, descendant):
@@ -245,9 +272,13 @@ def push_refs(cwd, git, check, data, arguments=()):
     if remote_ref.startswith('refs/tags/'):
         push_release_tag(cwd, git, local_oid, remote_ref, remote_oid, arguments)
         return
+    push = load_config()['push']
+    branch_name = remote_ref.removeprefix('refs/heads/')
+    if remote_ref.startswith('refs/heads/') and branch_name in maintenance_branches(push) and not push['allow_protected']:
+        raise ValueError(f'Direct push to {remote_ref!r} is blocked. Push a feature branch and open a PR. Do not use --no-verify.')
     if remote_ref.startswith('refs/heads/') and published_elsewhere(cwd, git, local_oid, remote_ref, remote_oid, arguments):
         return
-    if not remote_ref.startswith('refs/heads/') or (not load_config()['push']['allow_protected'] and remote_ref.removeprefix('refs/heads/') in load_config()['push']['protected_branches']):
+    if not remote_ref.startswith('refs/heads/') or (not push['allow_protected'] and branch_name in push['protected_branches']):
         raise ValueError(f'Direct push to {remote_ref!r} is blocked. Push a feature branch and open a PR. Do not use --no-verify.')
     try:
         branch = git(cwd, 'symbolic-ref', '--quiet', 'HEAD').decode().strip()

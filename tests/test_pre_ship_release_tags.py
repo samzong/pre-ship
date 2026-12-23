@@ -1,3 +1,4 @@
+import json
 import subprocess
 import unittest
 
@@ -29,6 +30,80 @@ class ReleaseTagTests(fixtures.GitHookFixture):
         self.assertEqual(previous, self.remote_ref(remote, ref))
         self.assertIn(keyword.lower(), result.stderr.lower())
         return result.stderr
+
+    def maintenance_history(self):
+        self.stage('file', 'base\n')
+        self.commit('base')
+        base = self.run_git('rev-parse', 'HEAD').stdout.strip()
+        remote = self.bare_remote(seed_repo=self.repo)
+        self.stage('file', 'main only\n')
+        self.commit('main')
+        self.git_at(remote, 'fetch', '-q', str(self.repo), 'HEAD:refs/heads/main')
+        self.run_git('checkout', '-qb', 'release/0.9', base)
+        self.stage('file', 'maintenance patch\n')
+        self.commit('maintenance patch')
+        self.git_at(remote, 'fetch', '-q', str(self.repo), 'HEAD:refs/heads/release/0.9')
+        return remote
+
+    def trust(self, remote, lines):
+        config = self.root / '.config/pre-ship/config.toml'
+        config.parent.mkdir(parents=True, exist_ok=True)
+        config.write_text('[push.maintenance_releases]\n' + json.dumps(str(remote)) + ' = ' + json.dumps(lines) + '\n')
+
+    def test_stable_maintenance_tag_requires_explicit_remote_and_version(self):
+        remote = self.maintenance_history()
+        self.run_git('tag', '-a', '-m', 'release', 'v0.9.1')
+        self.assert_rejected_ref(remote, 'refs/tags/v0.9.1', 'refs/tags/v0.9.1', 'ancestor')
+        self.trust(remote, ['0.9'])
+        self.run_git('push', 'origin', 'refs/tags/v0.9.1')
+        self.assertEqual(self.run_git('rev-parse', 'v0.9.1').stdout.strip(), self.remote_ref(remote, 'refs/tags/v0.9.1'))
+
+    def test_maintenance_tag_rejects_other_versions_and_remotes(self):
+        remote = self.maintenance_history()
+        self.trust(remote, ['0.9'])
+        other = self.bare_remote(name='other', seed_repo=self.repo)
+        main_tip = self.remote_ref(remote, 'refs/heads/main')
+        self.git_at(other, 'fetch', '-q', str(self.repo), main_tip)
+        self.git_at(other, 'update-ref', 'refs/heads/main', main_tip)
+        self.git_at(other, 'fetch', '-q', str(self.repo), 'HEAD:refs/heads/release/0.9')
+        for tag in ['v0.10.1', 'v0.9.2-rc.1', 'tool-v0.9.2']:
+            with self.subTest(tag=tag):
+                self.run_git('tag', '-a', '-m', 'release', tag)
+                self.assert_rejected_ref(remote, f'refs/tags/{tag}', f'refs/tags/{tag}', 'ancestor')
+        self.run_git('tag', '-a', '-m', 'release', 'v0.9.3')
+        result = self.run_git('push', 'other', 'refs/tags/v0.9.3', code=1)
+        self.assertIn('ancestor', result.stderr)
+        self.assertIsNone(self.remote_ref(other, 'refs/tags/v0.9.3'))
+
+    def test_maintenance_tag_requires_live_remote_ancestry(self):
+        remote = self.maintenance_history()
+        self.trust(remote, ['0.9'])
+        self.stage('file', 'unmerged patch\n')
+        self.commit('unmerged')
+        head = self.run_git('rev-parse', 'HEAD').stdout.strip()
+        self.run_git('update-ref', 'refs/remotes/origin/release/0.9', head)
+        self.run_git('tag', '-a', '-m', 'release', 'v0.9.2')
+        self.assert_rejected_ref(remote, 'refs/tags/v0.9.2', 'refs/tags/v0.9.2', 'release/0.9 tip')
+        self.git_at(remote, 'update-ref', '-d', 'refs/heads/release/0.9')
+        self.assert_rejected_ref(remote, 'refs/tags/v0.9.2', 'refs/tags/v0.9.2', 'release/0.9 tip')
+
+    def test_maintenance_branches_are_protected_from_agent_push_and_delete(self):
+        remote = self.maintenance_history()
+        self.trust(remote, ['0.9'])
+        previous = self.remote_ref(remote, 'refs/heads/release/0.9')
+        self.stage('file', 'direct patch\n')
+        self.commit('direct patch')
+        self.record('committed')
+        self.run_git('remote', 'add', 'other', str(self.root / 'other.git'))
+        self.run_git('update-ref', 'refs/remotes/other/release/0.9', self.run_git('rev-parse', 'HEAD').stdout.strip())
+        self.assert_rejected_ref(remote, 'refs/heads/release/0.9', 'HEAD:refs/heads/release/0.9', 'Direct push', before=previous)
+        self.assert_rejected_ref(remote, 'refs/heads/release/0.9', ':refs/heads/release/0.9', 'protected', before=previous)
+
+    def test_invalid_maintenance_version_line_blocks_release(self):
+        remote = self.maintenance_history()
+        self.trust(remote, ['0.09'])
+        self.run_git('tag', '-a', '-m', 'release', 'v0.9.1')
+        self.assert_rejected_ref(remote, 'refs/tags/v0.9.1', 'refs/tags/v0.9.1', 'MAJOR.MINOR')
 
     def test_new_annotated_release_tags_without_receipts_allow_tip_and_ancestor(self):
         self.stage('file', 'first\n')
@@ -130,6 +205,26 @@ class ReleaseTagTests(fixtures.GitHookFixture):
         self.run_git('tag', '-a', '-m', 'release', 'v3.1.1', unmerged)
         self.run_git('replace', '--graft', tip, unmerged)
         self.assert_rejected_ref(remote, 'refs/tags/v3.1.1', 'refs/tags/v3.1.1', 'ancestor')
+
+    def test_release_ancestry_uses_actual_commit_parents(self):
+        self.stage('file', 'first\n')
+        self.commit('first')
+        first = self.run_git('rev-parse', 'HEAD').stdout.strip()
+        self.stage('file', 'second\n')
+        self.commit('second')
+        second = self.run_git('rev-parse', 'HEAD').stdout.strip()
+        remote = self.bare_remote(seed_repo=self.repo)
+        for index, path in enumerate([self.repo / '.git/info/grafts', self.root / 'custom-grafts']):
+            with self.subTest(path=path.name):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(second + '\n')
+                if index:
+                    self.env['GIT_GRAFT_FILE'] = str(path)
+                tag = f'v3.1.{index}'
+                self.run_git('tag', '-a', '-m', 'release', tag, first)
+                self.run_git('push', 'origin', f'refs/tags/{tag}')
+                self.assertIsNotNone(self.remote_ref(remote, f'refs/tags/{tag}'))
+                path.unlink()
 
     def test_pre_push_rejects_url_rewriting_after_push_instead_of(self):
         self.stage('file', 'first\n')

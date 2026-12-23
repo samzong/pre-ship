@@ -41,6 +41,10 @@ A fast-forward already contained in another remote's same-named tracking branch 
 A single new annotated SemVer tag can pass without a receipt.
 The tag name is `vMAJOR.MINOR.PATCH[-PRERELEASE]`, optionally after a lowercase kebab-case name and a hyphen, such as `v1.2.0` or `agent-v1.2.0`.
 Its commit must be an ancestor of the live remote main tip, or master when main is absent.
+If the tag is an unprefixed stable version, a [configured maintenance release](configuration.md#stable-maintenance-releases) can also prove its ancestry from the live remote `release/MAJOR.MINOR` tip.
+The maintenance release must match the exact push URL and the tag's major and minor versions.
+Configured maintenance branch names also block direct agent pushes, unless `push.allow_protected` is true, and block agent branch deletion.
+Release ancestry uses the actual commit parents, independent of local replacement objects and graft files.
 The remote tip must exist locally.
 Moving tags, deleting tags, and pushing multiple refs block.
 URL rewrites that prevent remote ancestry proof block tag pushes.
