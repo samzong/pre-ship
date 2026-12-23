@@ -13,6 +13,9 @@ body = """
 """
 trim = true
 footer = ""
+postprocessors = [
+  { pattern = '(?m) \(#([1-9][0-9]*)\)$', replace = " ([#${1}](https://github.com/samzong/pre-ship/pull/${1}))" },
+]
 
 [git]
 conventional_commits = true

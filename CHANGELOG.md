@@ -1,5 +1,14 @@
 
 
+## [0.1.2] (2026-12-23)
+
+
+### Fixes
+
+* **push:** support trusted maintenance release tags ([#26](https://github.com/samzong/pre-ship/pull/26))
+
+
+
 ## [0.1.1] (2026-11-25)
 
 
