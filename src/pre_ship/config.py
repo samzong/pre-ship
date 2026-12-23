@@ -10,7 +10,7 @@ DEFAULTS = {
     'agent_markers': ['CLAUDECODE', 'AI_AGENT', 'CLAUDE_CODE_SESSION_ID', 'CODEX_SESSION_ID', 'CODEX_THREAD_ID', 'ANTIGRAVITY_AGENT'],
     'exemption_reply': 'EXEMPT',
     'gitleaks': {'mode': 'optional'},
-    'push': {'protected_branches': ['main', 'master'], 'allow_protected': False},
+    'push': {'protected_branches': ['main', 'master'], 'allow_protected': False, 'maintenance_releases': {}},
     'review': {'command': []},
 }
 
@@ -54,7 +54,21 @@ def load_config():
     push = result['push']
     if type(push['allow_protected']) is not bool or not isinstance(push['protected_branches'], list) or not all(isinstance(item, str) and item and not item.startswith('refs/') for item in push['protected_branches']):
         raise ValueError('push requires a Boolean allow_protected and an array of short protected_branches names.')
+    releases = push['maintenance_releases']
+    version_line = r'(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
+    if not isinstance(releases, dict) or not all(
+        isinstance(url, str) and url and url.strip() == url and not any(c in url for c in '\0\r\n')
+        and isinstance(lines, list) and all(isinstance(line, str) and re.fullmatch(version_line, line) for line in lines)
+        for url, lines in releases.items()
+    ):
+        raise ValueError('push.maintenance_releases must map exact push URLs to arrays of MAJOR.MINOR version lines.')
     command = result['review']['command']
     if not isinstance(command, list) or not all(isinstance(item, str) and item and '\0' not in item for item in command):
         raise ValueError('review.command must be an array of nonempty command arguments.')
     return result
+
+
+def maintenance_branches(push, url=None):
+    releases = push['maintenance_releases']
+    lines = releases.values() if url is None else [releases.get(url, [])]
+    return {f'release/{line}' for version_lines in lines for line in version_lines}

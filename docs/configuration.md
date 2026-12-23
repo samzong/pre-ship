@@ -23,12 +23,27 @@ The review command has no default executable.
 | `gitleaks.mode` | `"optional"` | `optional` runs an installed scanner and warns when absent. `required` blocks when absent or failed. `off` skips scanning. |
 | `push.protected_branches` | `["main", "master"]` | Protected branches as short names, without `refs/`. |
 | `push.allow_protected` | `false` | Allows agent pushes to protected branches when true. Other push checks still apply. |
+| `push.maintenance_releases` | `{}` | Exact push URLs mapped to arrays of stable MAJOR.MINOR release lines. |
 
 Keep credentials out of the command arguments. Use the reviewer's existing credential mechanism.
 An empty `review.command` array is a valid default when an external workflow owns review.
 You do not need to configure a command for that workflow.
 See [external review and record](reviewer.md#external-review-and-record) for the receipt procedure.
 Git operations that require a receipt remain blocked without one.
+
+## Stable maintenance releases
+
+Authorize a maintenance line in the global configuration before you publish a tag from it.
+
+```toml
+[push.maintenance_releases]
+"https://github.com/example/project.git" = ["0.9"]
+```
+
+This configuration permits stable tags such as `v0.9.1` from the live remote `release/0.9` branch of the specified push URL.
+Use the exact URL that Git reports for the push destination.
+Keep credentials out of the URL.
+The configured branch names are protected across repositories, including when a push uses another URL for the same repository.
 
 ## Agent detection
 

@@ -6,12 +6,14 @@ import re
 import tempfile
 import time
 
-from .config import load_config
+from .config import load_config, maintenance_branches
 from .events import GateError
 
 
 def deletion_target(cwd, git, url, ref, oid):
-    if not ref.startswith('refs/heads/') or ref.removeprefix('refs/heads/') in load_config()['push']['protected_branches']:
+    push = load_config()['push']
+    protected = set(push['protected_branches']) | maintenance_branches(push)
+    if not ref.startswith('refs/heads/') or ref.removeprefix('refs/heads/') in protected:
         raise GateError('push_policy', 'Branch deletion is blocked for protected branches and non-branch refs.')
     git(cwd, 'check-ref-format', ref)
     if not re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', oid) or set(oid) == {'0'}:
