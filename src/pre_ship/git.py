@@ -255,7 +255,7 @@ def published_elsewhere(cwd, git, local_oid, remote_ref, remote_oid, arguments):
 
 
 def push_human_refs(cwd, git, data, arguments=()):
-    push_additions_refs(cwd, git, data, arguments, published_elsewhere)
+    push_additions_refs(cwd, git, data, arguments, published_elsewhere, contains)
 
 
 def push_refs(cwd, git, check, data, arguments=()):
@@ -290,5 +290,5 @@ def push_refs(cwd, git, check, data, arguments=()):
     head = git(cwd, 'rev-parse', 'HEAD').decode().strip()
     if local_ref not in {'HEAD', branch} or local_oid != head:
         raise ValueError('The push must use the current branch at the reviewed HEAD. Do not use --no-verify.')
-    push_additions_gate(cwd, git, local_oid, remote_ref, remote_oid, arguments, published_elsewhere)
+    push_additions_gate(cwd, git, local_oid, remote_ref, remote_oid, arguments, published_elsewhere, contains)
     check(cwd, 'committed')

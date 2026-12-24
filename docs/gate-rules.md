@@ -69,4 +69,5 @@ A fast-forward creates no commit and runs no commit hook.
 Human merges, reverts, cherry-picks, rebases, and patch applications also need sign-off, for example `git merge --signoff`, `git pull --signoff`, `git revert -s`, `git cherry-pick -s`, `git rebase --signoff`, or `git am -s`.
 Add the trailer through these flags; the commit hook checks it before the editor opens.
 A merge commit runs the size and secret checks on everything new relative to `HEAD`, including content the other parent already contains.
+The diff additions gate counts only lines newly added beyond all merge parents so merging upstream trunk does not charge pre-existing commits.
 Use `.git/info/attributes` when an existing large file blocks a merge.
