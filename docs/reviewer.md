@@ -139,6 +139,18 @@ Neither consumes the receipt. The receipt can be reused for the same target with
 Deletion receipts are separate from staged and committed receipts and do not support exemptions.
 They use the same private cache directory, with a `-deletion.json` filename suffix.
 
+## Large-diff receipts
+
+Staged commits and pushed branch layers above 400 counted lines block by default for both agents and humans.
+For a genuinely indivisible change above 400 lines, obtain explicit owner authorization first, then record a target-bound receipt (`~/.cache/pre-ship/<hash>-large-diff.json`, 5-minute TTL):
+
+```sh
+pre-ship record-large-diff staged --scope "Describe acceptance boundary and why the diff cannot be split"
+pre-ship record-large-diff push --scope "Describe acceptance boundary and why the diff cannot be split"
+```
+
+Staged receipts bind worktree root, HEAD, staged index hash, and staged binary diff fingerprint; push receipts bind worktree root, branch ref, resolved base commit, and HEAD OID. Any change invalidates the receipt, and large-diff receipts never replace review receipts.
+
 ## Exemptions
 
 If evidence remains unavailable, report that gap to the owner first.

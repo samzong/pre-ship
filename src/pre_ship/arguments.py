@@ -31,7 +31,7 @@ def parse_arguments(argv, version):
         usage='%(prog)s [-h] [--version] <command> ...',
         description='Review changes before commits and pushes. Inspect and manage the gate installation.',
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog='Content checks:\n  check        Run staged content checks without a review receipt.\n\nReview and receipts:\n  review       Run the configured reviewer and save a receipt.\n  record       Save a receipt after an external review passes.\n  record-deletion  Save a receipt for one reviewed remote branch deletion.\n\nDiagnostics:\n  doctor       Inspect registration and show repair directions.\n  events       Summarize retained gate observations.\n\nInstallation:\n  install      Register Git and agent hooks for this helper.\n  uninstall    Remove registrations for this helper.\n\nStart here: pre-ship doctor\nCommand help: pre-ship <command> --help',
+        epilog='Content checks:\n  check        Run staged content checks without a review receipt.\n\nReview and receipts:\n  review       Run the configured reviewer and save a receipt.\n  record       Save a receipt after an external review passes.\n  record-deletion    Save a receipt for one reviewed remote branch deletion.\n  record-large-diff  Save an owner-authorized receipt for an indivisible diff above 400 lines.\n\nDiagnostics:\n  doctor       Inspect registration and show repair directions.\n  events       Summarize retained gate observations.\n\nInstallation:\n  install      Register Git and agent hooks for this helper.\n  uninstall    Remove registrations for this helper.\n\nStart here: pre-ship doctor\nCommand help: pre-ship <command> --help',
     )
     parser.set_defaults(cwd='.', verdict='PASS', reply=None, reason=None, json=False)
     parser.add_argument('--version', action='version', version=f'pre-ship {version}')
@@ -42,6 +42,7 @@ def parse_arguments(argv, version):
         'review': ('Run the configured reviewer and save a receipt for the unchanged target.', 'pre-ship review staged\n  pre-ship review committed --json'),
         'record': ('Save a receipt only after an external review passes for this exact target.', 'pre-ship record staged\n  pre-ship record committed --json'),
         'record-deletion': ('Save a receipt only after an external review approves one remote branch deletion.', 'pre-ship record-deletion --remote origin --ref refs/heads/old --expected-oid <SHA>'),
+        'record-large-diff': ('Save a target-bound receipt only after explicit owner authorization for an indivisible diff above 400 added lines.', 'pre-ship record-large-diff staged --scope "Single-endpoint abort billing fix"\n  pre-ship record-large-diff push --scope "Single-endpoint abort billing fix"'),
         'doctor': ('Inspect registration and show repair directions without changing configuration.', 'pre-ship doctor\n  pre-ship doctor --cwd /path/to/repository --json'),
         'events': ('Summarize retained gate observations by result and reason.', 'pre-ship events\n  pre-ship events --json'),
         'install': ('Register Git and agent hooks for this installed helper.', 'pre-ship install\n  pre-ship install --json'),
@@ -55,6 +56,12 @@ def parse_arguments(argv, version):
             command.add_argument('--remote', required=True, help='Named Git remote with one push URL.')
             command.add_argument('--ref', required=True, help='Full remote branch ref approved for deletion.')
             command.add_argument('--expected-oid', required=True, help='Reviewed remote branch object ID.')
+        if action == 'record-large-diff':
+            command.add_argument('target_mode', nargs='?', choices=('staged', 'push'), default='staged', metavar='MODE', help='staged or push (default: staged).')
+            command.add_argument('--scope', required=True, help='Owner-authorized acceptance boundary and why the diff cannot be split (at most 2,000 characters).')
+            command.add_argument('--remote', default='origin', help='Git remote used to resolve the push base (push mode only, default: origin).')
+            command.add_argument('--ref', help='Full remote branch ref (push mode only, defaults to current HEAD branch).')
+            command.add_argument('--base', help='Explicit base commit for push mode when overriding remote peer tips.')
         if action in {'review', 'record'}:
             command.add_argument('target_mode', nargs='?', choices=MODES, metavar='MODE', help='staged or committed (default: staged).')
             command.add_argument('--mode', choices=MODES, help='Alternative to positional MODE.')

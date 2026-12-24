@@ -54,7 +54,7 @@ Existing review workflows can use [`record`](docs/reviewer.md#external-review-an
 
 ## Commands
 
-The user commands are `check`, `review`, `record`, `record-deletion`, `doctor`, `events`, `install`, and `uninstall`.
+The user commands are `check`, `review`, `record`, `record-deletion`, `record-large-diff`, `doctor`, `events`, `install`, and `uninstall`.
 Run `pre-ship` or `pre-ship --help`, or add `--help` after a command to see its options.
 The installed Git and host hooks use hidden commands. Existing hook registrations can keep calling them.
 
