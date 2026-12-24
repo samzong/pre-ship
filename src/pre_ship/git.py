@@ -9,9 +9,9 @@ from .config import DEFAULTS, load_config, maintenance_branches
 
 from .events import GateError
 from .deletion import check_deletion
+from .diff_limit import diff_additions_gate, is_lockfile, local_exclusions, push_additions_gate, push_additions_refs
 
 TOKEN_LIMIT = 5000
-LOCKFILES = {'package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'bun.lockb', 'packages.lock.json', 'Package.resolved', 'go.sum', 'gradle.lockfile', '.terraform.lock.hcl'}
 
 
 def agent_process():
@@ -49,14 +49,10 @@ def size_gate(cwd, git):
         changed.append((path, old_oid, new_oid))
     if not changed:
         return
-    names = b'\0'.join(str(path).encode(errors='surrogateescape') for path, _, _ in changed) + b'\0'
-    empty_tree = git(cwd, 'hash-object', '-t', 'tree', '/dev/null').decode().strip()
-    result = subprocess.run(['git', '-C', str(cwd), '-c', 'core.attributesFile=', 'check-attr', f'--source={empty_tree}', '-z', '--stdin', 'pre-ship-large-file'], input=names, capture_output=True, check=True)
-    attributes = result.stdout.split(b'\0')
-    exclusions = {attributes[i].decode(errors='surrogateescape') for i in range(0, len(attributes) - 1, 3) if attributes[i + 2] == b'set'}
+    exclusions = local_exclusions(cwd, git, [path for path, _, _ in changed], 'pre-ship-large-file')
     failures = []
     for path, old_oid, new_oid in changed:
-        if path.suffix == '.lock' or path.name in LOCKFILES or str(path) in exclusions:
+        if is_lockfile(path) or str(path) in exclusions:
             continue
         size = int(git(cwd, 'cat-file', '-s', new_oid.decode()))
         old_size = 0 if set(old_oid) == {48} else int(git(cwd, 'cat-file', '-s', old_oid.decode()))
@@ -144,6 +140,7 @@ def whitespace_gate(cwd):
 def staged_checks(cwd, git):
     whitespace_gate(cwd)
     size_gate(cwd, git)
+    diff_additions_gate(cwd, git, ['--cached'], 'Staged diff')
     secrets_gate(cwd)
 
 
@@ -257,6 +254,10 @@ def published_elsewhere(cwd, git, local_oid, remote_ref, remote_oid, arguments):
     return False
 
 
+def push_human_refs(cwd, git, data, arguments=()):
+    push_additions_refs(cwd, git, data, arguments, published_elsewhere, contains)
+
+
 def push_refs(cwd, git, check, data, arguments=()):
     lines = [line.split() for line in data.splitlines() if line.strip()]
     if not lines:
@@ -289,4 +290,5 @@ def push_refs(cwd, git, check, data, arguments=()):
     head = git(cwd, 'rev-parse', 'HEAD').decode().strip()
     if local_ref not in {'HEAD', branch} or local_oid != head:
         raise ValueError('The push must use the current branch at the reviewed HEAD. Do not use --no-verify.')
+    push_additions_gate(cwd, git, local_oid, remote_ref, remote_oid, arguments, published_elsewhere, contains)
     check(cwd, 'committed')

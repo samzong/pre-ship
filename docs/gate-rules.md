@@ -1,7 +1,7 @@
 # Gate rules
 
-Receipts and push rules apply only to [identified agent processes](configuration.md#agent-detection).
-Human commits, with all configured markers empty, still run the content checks.
+Receipts and agent push rules apply only to [identified agent processes](configuration.md#agent-detection).
+Human commits, with all configured markers empty, still run all content checks, and human branch pushes still run the diff additions gate without receipts or agent push policy.
 Lint and tests remain the responsibility of the repository and configured reviewer.
 
 ## Commit checks
@@ -18,6 +18,12 @@ Lockfiles are excluded.
 For a local file exception, add `<path> pre-ship-large-file` to the repository's `.git/info/attributes`.
 The gate deliberately ignores `.gitattributes` for this exception.
 Split code by responsibility and tests by the unit under test.
+
+Staged commits and pushed branch layers above 250 added lines (target <= 200) block for both agents and humans.
+Review exemptions never bypass this gate.
+Lockfiles (`*.lock`, `pnpm-lock.yaml`, `package-lock.json`, `go.sum`, `go.work.sum`, and related lockfiles) are excluded.
+For a physically unsplittable generated file, add `<path> pre-ship-large-diff` to the repository's local `.git/info/attributes`; the gate ignores `.gitattributes`.
+Stacked branch pushes measure additions relative to the nearest peer remote branch tip so earlier published layers are not recounted.
 
 ## Secret scanning
 
@@ -63,4 +69,5 @@ A fast-forward creates no commit and runs no commit hook.
 Human merges, reverts, cherry-picks, rebases, and patch applications also need sign-off, for example `git merge --signoff`, `git pull --signoff`, `git revert -s`, `git cherry-pick -s`, `git rebase --signoff`, or `git am -s`.
 Add the trailer through these flags; the commit hook checks it before the editor opens.
 A merge commit runs the size and secret checks on everything new relative to `HEAD`, including content the other parent already contains.
+The diff additions gate counts only lines newly added beyond all merge parents so merging upstream trunk does not charge pre-existing commits.
 Use `.git/info/attributes` when an existing large file blocks a merge.
