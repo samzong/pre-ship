@@ -57,10 +57,12 @@ def has_large_diff_receipt(binding):
         return False
     try:
         value = json.loads(large_diff_receipt_path(binding['root']).read_text())
-        scope = value.get('scope')
+        if not isinstance(value, dict):
+            return False
+        scope, created_at = value.get('scope'), value.get('created_at')
         valid = value.get('version') == 1 and value.get('verdict') == 'PASS'
         valid = valid and isinstance(scope, str) and 0 < len(scope.strip()) <= 2000
-        valid = valid and 0 <= time.time() - value['created_at'] <= LARGE_DIFF_AGE
+        valid = valid and type(created_at) in {int, float} and 0 <= time.time() - created_at <= LARGE_DIFF_AGE
         return valid and all(value.get(key) == item for key, item in binding.items())
     except (OSError, ValueError, TypeError, KeyError):
         return False
@@ -69,9 +71,10 @@ def has_large_diff_receipt(binding):
 def local_exclusions(cwd, git, paths, attribute):
     if not paths:
         return set()
+    root = os.fsdecode(git(cwd, 'rev-parse', '--show-toplevel')).strip()
     names = b'\0'.join(str(path).encode(errors='surrogateescape') for path in paths) + b'\0'
-    empty_tree = git(cwd, 'hash-object', '-t', 'tree', '/dev/null').decode().strip()
-    result = subprocess.run(['git', '-C', str(cwd), '-c', 'core.attributesFile=', 'check-attr', f'--source={empty_tree}', '-z', '--stdin', attribute], input=names, capture_output=True, check=True)
+    empty_tree = git(root, 'hash-object', '-t', 'tree', '/dev/null').decode().strip()
+    result = subprocess.run(['git', '-C', root, '-c', 'core.attributesFile=', 'check-attr', f'--source={empty_tree}', '-z', '--stdin', attribute], input=names, capture_output=True, check=True)
     attributes = result.stdout.split(b'\0')
     return {attributes[i].decode(errors='surrogateescape') for i in range(0, len(attributes) - 1, 3) if attributes[i + 2] == b'set'}
 
@@ -215,6 +218,7 @@ def record_large_diff(cwd, git, mode, scope, *, remote='origin', ref=None, base=
         raise ValueError('Large-diff mode must be staged or push.')
     if not isinstance(scope, str) or not scope.strip() or len(scope.strip()) > 2000:
         raise ValueError('Large-diff authorization requires a nonempty --scope of at most 2,000 characters without secrets.')
+    cwd = Path(os.fsdecode(git(cwd, 'rev-parse', '--show-toplevel')).strip()).resolve()
     if mode == 'staged':
         if ref is not None or base is not None:
             raise ValueError('--ref and --base are only valid for record-large-diff push.')

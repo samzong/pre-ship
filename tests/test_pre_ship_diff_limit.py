@@ -50,8 +50,14 @@ class DiffAdditionsGateTests(GitHookFixture):
         (self.repo / 'extra.py').unlink()
         self.run_git('commit', '-qsm', 'authorized large staged commit')
         self.stage('gen.py', lines(405, 'g'))
+        sub = self.repo / 'sub'
+        sub.mkdir()
         local = self.repo / '.git/info/attributes'
         local.parent.mkdir(exist_ok=True)
+        local.write_text('sub/gen.py pre-ship-large-diff\n')
+        next((self.root / '.cache/pre-ship').glob('*-large-diff.json')).write_text('[]')
+        self.assertIn('default limit of 400', self.run_git('commit', '-sm', 'corrupt receipt fails closed', code=1).stderr)
+        self.assertEqual(0, subprocess.run([str(SCRIPT), 'record-large-diff', 'staged', '--scope', 'subdir cwd matches root'], cwd=sub, env=self.env, capture_output=True).returncode)
         local.write_text('gen.py pre-ship-large-diff\n')
         self.run_git('commit', '-qsm', 'local attr ok')
 
