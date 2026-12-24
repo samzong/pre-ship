@@ -15,8 +15,9 @@ from .config import load_config
 from .output import print_check, print_events, print_receipt
 from .agent import guard
 from .events import GateError, log_event, event_summary
-from .git import agent_coauthors, agent_process, commit_message, prepare_commit, push_human_refs, push_refs, staged_checks
+from .git import agent_coauthors, agent_process, commit_message, contains, prepare_commit, push_human_refs, push_refs, staged_checks
 from .deletion import record_deletion
+from .diff_limit import record_large_diff
 
 AGE = 300
 
@@ -220,6 +221,8 @@ def main():
             return configure(cwd, Path(sys.argv[0]).absolute(), install=args.action == 'install', as_json=args.json)
         elif args.action == 'record-deletion':
             print_receipt(record_deletion(cwd, git, args.remote, args.ref, args.expected_oid), as_json=args.json)
+        elif args.action == 'record-large-diff':
+            print_receipt(record_large_diff(cwd, git, args.target_mode, args.scope, remote=args.remote, ref=args.ref, base=args.base, contains=contains), as_json=args.json)
         elif args.action in {'review', 'record'}:
             mode = args.mode or args.target_mode or 'staged'
             if args.action == 'review':
