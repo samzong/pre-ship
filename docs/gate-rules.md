@@ -1,7 +1,7 @@
 # Gate rules
 
-Receipts and push rules apply only to [identified agent processes](configuration.md#agent-detection).
-Human commits, with all configured markers empty, still run the content checks.
+Receipts and agent push rules apply only to [identified agent processes](configuration.md#agent-detection).
+Human commits, with all configured markers empty, still run all content checks, and human branch pushes still run the diff additions gate without receipts or agent push policy.
 Lint and tests remain the responsibility of the repository and configured reviewer.
 
 ## Commit checks
@@ -18,6 +18,12 @@ Lockfiles are excluded.
 For a local file exception, add `<path> pre-ship-large-file` to the repository's `.git/info/attributes`.
 The gate deliberately ignores `.gitattributes` for this exception.
 Split code by responsibility and tests by the unit under test.
+
+Staged commits and pushed branch layers above 250 added lines (target <= 200) block for both agents and humans.
+Review exemptions never bypass this gate.
+Lockfiles (`*.lock`, `pnpm-lock.yaml`, `package-lock.json`, `go.sum`, `go.work.sum`, and related lockfiles) are excluded.
+For a physically unsplittable generated file, add `<path> pre-ship-large-diff` to the repository's local `.git/info/attributes`; the gate ignores `.gitattributes`.
+Stacked branch pushes measure additions relative to the nearest peer remote branch tip so earlier published layers are not recounted.
 
 ## Secret scanning
 

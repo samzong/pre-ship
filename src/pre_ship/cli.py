@@ -15,7 +15,7 @@ from .config import load_config
 from .output import print_check, print_events, print_receipt
 from .agent import guard
 from .events import GateError, log_event, event_summary
-from .git import agent_coauthors, agent_process, commit_message, prepare_commit, push_refs, staged_checks
+from .git import agent_coauthors, agent_process, commit_message, prepare_commit, push_human_refs, push_refs, staged_checks
 from .deletion import record_deletion
 
 AGE = 300
@@ -197,12 +197,13 @@ def main():
         return current
 
     try:
-        if args.action == 'pre-push' and not agent_process():
-            context.update(result='allow', reason='human')
-            return 0
         cwd = Path(args.cwd).expanduser().resolve()
         if enforced and args.action != 'hook':
             context['root'] = repository_root(cwd)
+        if args.action == 'pre-push' and not agent_process():
+            push_human_refs(cwd, git, sys.stdin.read(), args.values)
+            context.update(result='allow', reason='human')
+            return 0
         if args.action != 'record' and (args.verdict != 'PASS' or args.reply is not None or args.reason is not None):
             raise ValueError('Exemption fields are valid only for record.')
         if args.action == 'check':
