@@ -19,12 +19,13 @@ For a local file exception, add `<path> pre-ship-large-file` to the repository's
 The gate deliberately ignores `.gitattributes` for this exception.
 Split code by responsibility and tests by the unit under test.
 
-Staged commits and pushed branch layers follow a tiered diff additions policy (design target `<= 200`, normal delivery `<= 250`, split-boundary review notice at `251-400`, default block above `400`) for both agents and humans.
+Staged commits and pushed branch layers follow a tiered diff additions policy (design target `<= 200`, normal delivery `<= 250`, design and split-cost review notice at `251-400`, default block above `400`) for both agents and humans.
 Ordinary review exemptions never bypass this gate.
 Tests and fixtures stay counted in total additions, with test-file share reported separately in diagnostics.
 Lockfiles (`*.lock`, `pnpm-lock.yaml`, `package-lock.json`, `go.sum`, `go.work.sum`, and related lockfiles) are excluded.
-For a physically unsplittable generated file, add `<path> pre-ship-large-diff` to the repository's local `.git/info/attributes`; the gate ignores `.gitattributes`.
-For a genuinely indivisible change above 400 added lines, obtain explicit owner authorization and run `pre-ship record-large-diff staged --scope "..."` (or `push`) for that exact target.
+For a physically unsplittable generated file, add `<path> pre-ship-large-diff` to the repository's local `.git/info/attributes`. The gate ignores `.gitattributes`.
+Do not compress code, trim tests, or slice one change across multiple near-400-line pull requests to stay under 400 lines.
+Revisit the design first. If one pull request is better, get explicit owner authorization even when a split is possible. Run `pre-ship record-large-diff staged --scope "..."` (or `push`) for that exact target.
 Stacked branch pushes measure additions relative to the nearest peer remote branch tip so earlier published layers are not recounted.
 
 ## Secret scanning

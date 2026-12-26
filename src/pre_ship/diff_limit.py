@@ -117,7 +117,7 @@ def check_entries(cwd, git, entries, scope, *, binding=None, mode='staged'):
     if REVIEW_THRESHOLD < total <= ADDITIONS_LIMIT:
         print(
             f'pre-ship: note: {scope} adds {total:,} lines ({test_total:,} in tests, {pct}%), above {REVIEW_THRESHOLD} (target <= {DESIGN_TARGET}). '
-            'Document the independent acceptance boundary and why further splitting harms coherence for independent review.',
+            'Revisit the design to see if a simpler approach needs fewer lines. State the acceptance boundary and split cost for independent review.',
             file=sys.stderr,
         )
         return
@@ -130,10 +130,11 @@ def check_entries(cwd, git, entries, scope, *, binding=None, mode='staged'):
         raise GateError(
             'diff_size',
             f'{scope} adds {total:,} lines ({test_total:,} in tests, {pct}%), exceeding the default limit of {ADDITIONS_LIMIT} '
-            f'(target <= {DESIGN_TARGET}; {REVIEW_THRESHOLD + 1}-{ADDITIONS_LIMIT} requires split-boundary review). Largest files: {top}. '
-            'Split by behavioral boundary at design time; do not compress code, shorten names, or drop tests. '
-            f'For a genuinely indivisible change, obtain explicit owner authorization and run pre-ship record-large-diff {mode} --scope "<acceptance boundary and why indivisible>". '
-            f'Do not use --no-verify. For a physically unsplittable generated file, add "<path> pre-ship-large-diff" to {local}. Never commit it to .gitattributes.',
+            f'(target <= {DESIGN_TARGET}, {REVIEW_THRESHOLD + 1}-{ADDITIONS_LIMIT} triggers design and split-cost review). Largest files: {top}. '
+            'Revisit the design before splitting. Preserve readability and tests. Do not compress code, trim tests, or pack multiple near-400-line pull requests to stay under the limit. '
+            f'If one pull request is better, get explicit owner authorization even when a split is possible. '
+            f'Run pre-ship record-large-diff {mode} --scope "<acceptance boundary and why one change is better>". '
+            f'Do not use --no-verify. For an unsplittable generated file, add "<path> pre-ship-large-diff" to {local}. Never commit it to .gitattributes.',
         )
 
 
