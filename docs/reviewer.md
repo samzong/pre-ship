@@ -142,14 +142,15 @@ They use the same private cache directory, with a `-deletion.json` filename suff
 ## Large-diff receipts
 
 Staged commits and pushed branch layers above 400 counted lines block by default for both agents and humans.
-For a genuinely indivisible change above 400 lines, obtain explicit owner authorization first, then record a target-bound receipt (`~/.cache/pre-ship/<hash>-large-diff.json`, 5-minute TTL):
+Revisit the design before splitting. Do not compress code, trim tests, or slice one change across multiple near-400-line pull requests to stay under 400 lines.
+If one pull request is better, get explicit owner authorization even when a split is possible. Then record a target-bound receipt (`~/.cache/pre-ship/<hash>-large-diff.json`, 5-minute TTL):
 
 ```sh
-pre-ship record-large-diff staged --scope "Describe acceptance boundary and why the diff cannot be split"
-pre-ship record-large-diff push --scope "Describe acceptance boundary and why the diff cannot be split"
+pre-ship record-large-diff staged --scope "Describe acceptance boundary and why one change is better"
+pre-ship record-large-diff push --scope "Describe acceptance boundary and why one change is better"
 ```
 
-Staged receipts bind worktree root, HEAD, staged index hash, and staged binary diff fingerprint; push receipts bind worktree root, branch ref, resolved base commit, and HEAD OID. Any change invalidates the receipt, and large-diff receipts never replace review receipts.
+Staged receipts bind worktree root, HEAD, staged index hash, and staged binary diff fingerprint. Push receipts bind worktree root, branch ref, resolved base commit, and HEAD OID. Any change invalidates the receipt, and large-diff receipts never replace review receipts.
 
 ## Exemptions
 
